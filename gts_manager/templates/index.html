@@ -26,7 +26,7 @@
   th, td { padding: 6px; border-bottom: 1px solid #2d354d; text-align: left; font-size: 12px; }
   input, select { width: 100%; padding: 5px; border-radius: 4px; border: 1px solid #3f4763; background: #0f121a; color: #fff; box-sizing: border-box; font-size: 12px; }
   input:disabled, select:disabled { opacity: 0.45; cursor: not-allowed; }
-  input[type=checkbox] { width: auto; transform: scale(1.2); }
+  input.chk-big { width: auto; transform: scale(1.2); }
   .th-badge { display: inline-block; background: #d97706; color: #fff; font-size: 10px; padding: 2px 5px; border-radius: 3px; margin-left: 5px; vertical-align: middle; }
 </style>
 </head>
@@ -67,8 +67,9 @@
   </div>
 </div>
 <script>
-let modules = [], currentIp = "", currentCfg = null, haAreas = ["Salon", "Kuchnia", "Łazienka", "Sypialnia", "Korytarz", "Garaż", "Ogród"];
-const iconPresets = [
+let modules = new Array(), currentIp = "", currentCfg = null;
+let haAreas = new Array("Salon", "Kuchnia", "Łazienka", "Sypialnia", "Korytarz", "Garaż", "Ogród");
+const iconPresets = new Array(
   {v: "light|mdi:lightbulb", t: "💡 Żarówka (Światło)"},
   {v: "light|mdi:ceiling-light", t: "🛋️ Lampa sufitowa (Światło)"},
   {v: "light|mdi:led-strip-variant", t: "🏮 Taśma LED / Kinkiet (Światło)"},
@@ -76,15 +77,15 @@ const iconPresets = [
   {v: "switch|mdi:fan", t: "🌀 Wentylator (Przełącznik)"},
   {v: "switch|mdi:radiator", t: "🔥 Ogrzewanie / Zawór (Przełącznik)"},
   {v: "switch|mdi:gate", t: "🚪 Brama / Furtka (Przełącznik)"}
-];
+);
 
 function el(tag, attrs, children) {
   const node = document.createElement(tag);
   if (attrs) {
     Object.keys(attrs).forEach(k => {
-      if (k === 'text') node.textContent = attrs[k];
-      else if (k === 'html') node.innerHTML = attrs[k];
-      else node.setAttribute(k, attrs[k]);
+      if (k === 'text') node.textContent = attrs.text;
+      else if (k === 'html') node.innerHTML = attrs.html;
+      else node.setAttribute(k, attrs.value !== undefined && k === 'value' ? attrs.value : Reflect.get(attrs, k));
     });
   }
   if (children) {
@@ -106,7 +107,7 @@ function addRow(tbody, cells) {
 }
 
 function switchTab(id, btn) {
-  ['tabOut', 'tabIn', 'tabTh'].forEach(t => document.getElementById(t).style.display = (t === id ? 'block' : 'none'));
+  new Array('tabOut', 'tabIn', 'tabTh').forEach(t => document.getElementById(t).style.display = (t === id ? 'block' : 'none'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
 }
@@ -116,8 +117,8 @@ function optHtml(v, sel, txt) {
 }
 
 function areaSelectHtml(cur) {
-  let cleanCur = (cur && cur.trim()) ? cur.trim() : (haAreas[0] || "Salon");
-  let list = [...haAreas];
+  let cleanCur = (cur && cur.trim()) ? cur.trim() : (haAreas.at(0) || "Salon");
+  let list = haAreas.slice();
   let found = list.find(a => a.toLowerCase() === cleanCur.toLowerCase());
   if (found) { cleanCur = found; } else { list.unshift(cleanCur); }
   return list.map(a => optHtml(a, cleanCur, a)).join("") + '<option value="__NEW__">+ Wpisz nowy pokój...</option>';
@@ -142,13 +143,13 @@ function iconSelectHtml(type, icon) {
 }
 
 function updateThermoLocks() {
-  const usedBy = {};
+  const usedBy = new Map();
   for (let t = 0; t < 4; t++) {
     const enEl = document.getElementById("te_" + t);
     const relEl = document.getElementById("tr_" + t);
     if (enEl && relEl && enEl.checked) {
       const r = parseInt(relEl.value, 10);
-      if (r >= 0 && r < 8) usedBy[r] = t + 1;
+      if (r >= 0 && r < 8) usedBy.set(r, t + 1);
     }
   }
   for (let i = 0; i < 8; i++) {
@@ -156,8 +157,9 @@ function updateThermoLocks() {
     const areaEl = document.getElementById("oa_" + i);
     const iconEl = document.getElementById("ot_" + i);
     if (!badge || !areaEl || !iconEl) continue;
-    if (usedBy[i]) {
-      badge.innerHTML = '<span class="th-badge" title="Ukryte na pulpicie HA (steruje tym Termostat #' + usedBy[i] + ')">TH #' + usedBy[i] + ' (ukryte)</span>';
+    if (usedBy.has(i)) {
+      const thNum = usedBy.get(i);
+      badge.innerHTML = '<span class="th-badge" title="Ukryte na pulpicie HA (steruje tym Termostat #' + thNum + ')">TH #' + thNum + ' (ukryte)</span>';
       areaEl.disabled = true;
       iconEl.disabled = true;
     } else {
@@ -190,8 +192,4 @@ function renderModules() {
   modules.forEach(m => {
     const s = m.state && m.state.sys ? m.state.sys : null;
     const rels = m.state && m.state.relays ? m.state.relays : new Array(8).fill(0);
-    const diag = s ? ("CPU: " + s.cpu + "°C | RAM: " + s.heap + "kB | Up: " + Math.floor(s.uptime/3600) + "h") : "Brak telemetrii";
-
-    const chk = el('input', { type: 'checkbox', class: 'mod-chk', value: m.ip });
-
 
