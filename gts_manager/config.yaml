@@ -1,6 +1,6 @@
 name: "Menedżer GTS-STR0808T PRO"
 description: "System instalatorski: Multi-OTA, Backup ZIP, Skaner, Konfigurator i Wielopoziomowy Pulpit HA"
-version: "2.4.4"
+version: "2.4.5"
 slug: "gts_manager"
 init: false
 arch:
