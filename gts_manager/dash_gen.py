@@ -18,7 +18,10 @@ def get_room_icon(name):
     if "kotłow" in n or "kotlow" in n or "rozdziel" in n or "praln" in n: return "⚡"
     return "🏠"
 
-async def build_dashboard(ws, title="GTS Smart Home"):
+async def build_dashboard(ws, title="GTS Smart Home", hidden_uids=None):
+    if hidden_uids is None:
+        hidden_uids = set()
+
     await ws.send(json.dumps({"id": 1, "type": "config/area_registry/list"}))
     areas = json.loads(await ws.recv()).get("result", list())
     await ws.send(json.dumps({"id": 2, "type": "config/entity_registry/list"}))
@@ -27,7 +30,12 @@ async def build_dashboard(ws, title="GTS Smart Home"):
     mqtt_ents = list()
     switchable = list()
     for e in entities:
-        if e.get("platform") == "mqtt" and not e.get("disabled_by"):
+        if (
+            e.get("platform") == "mqtt"
+            and not e.get("disabled_by")
+            and not e.get("hidden_by")
+            and e.get("unique_id") not in hidden_uids
+        ):
             mqtt_ents.append(e)
             if e.get("entity_id", "").startswith(("light.", "switch.")):
                 switchable.append(e.get("entity_id"))
