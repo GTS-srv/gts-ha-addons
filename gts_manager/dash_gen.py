@@ -5,6 +5,19 @@ def make_slug(text):
     s = text.translate(pl_map).lower()
     return re.sub(r"[^a-z0-9_]", "", s) or "pokoj"
 
+def get_room_icon(name):
+    n = name.lower()
+    if "salon" in n or "dzienny" in n: return "🛋️"
+    if "kuchn" in n or "jadaln" in n: return "🍳"
+    if "łazien" in n or "lazien" in n or "wc" in n or "toalet" in n: return "🚿"
+    if "sypial" in n or "pokój" in n or "pokoj" in n or "dziec" in n: return "🛏️"
+    if "garaż" in n or "garaz" in n or "warsztat" in n: return "🚗"
+    if "ogród" in n or "ogrod" in n or "taras" in n or "zewn" in n or "bram" in n: return "🌳"
+    if "korytarz" in n or "wiatrołap" in n or "hol" in n or "schod" in n: return "🚪"
+    if "biur" in n or "gabinet" in n: return "💻"
+    if "kotłow" in n or "kotlow" in n or "rozdziel" in n or "praln" in n: return "⚡"
+    return "🏠"
+
 async def build_dashboard(ws, title="GTS Smart Home"):
     await ws.send(json.dumps({"id": 1, "type": "config/area_registry/list"}))
     areas = json.loads(await ws.recv()).get("result", list())
@@ -22,10 +35,13 @@ async def build_dashboard(ws, title="GTS Smart Home"):
     if not mqtt_ents:
         return {"status": "empty", "sections": 0, "entities": 0}
 
+    has_logo = os.path.exists("/config/www/gts_logo.png")
+    logo_md = "![Logo](/local/gts_logo.png)\n\n" if has_logo else ""
+
     home_cards = list()
     home_cards.append({
         "type": "markdown",
-        "content": "## ⚡ " + title + "\nSystem automatyki budynkowej **GTS-STR0808T** • Aktywne obwody w budynku: **{{ states.light | selectattr('state','eq','on') | list | count + states.switch | selectattr('state','eq','on') | list | count }}**"
+        "content": logo_md + "## " + ("" if has_logo else "⚡ ") + title + "\nSystem automatyki budynkowej • Aktywne obwody w budynku: **{{ states.light | selectattr('state','eq','on') | list | count + states.switch | selectattr('state','eq','on') | list | count }}**"
     })
 
     room_nav_cards = list()
@@ -48,10 +64,11 @@ async def build_dashboard(ws, title="GTS Smart Home"):
         if room_ents:
             slug = make_slug(aname)
             nav_path = "/gts-control/" + slug
+            r_icon = get_room_icon(aname)
             count_tpl = " + ".join(["(1 if is_state('" + x + "','on') else 0)" for x in room_lights]) if room_lights else "0"
             room_nav_cards.append({
                 "type": "markdown",
-                "content": "### 🏠 [" + aname + "](" + nav_path + ")\nWłączone obwody: **{{ " + count_tpl + " }}** / " + str(len(room_lights))
+                "content": "### " + r_icon + " [" + aname + "](" + nav_path + ")\nWłączone obwody: **{{ " + count_tpl + " }}** / " + str(len(room_lights))
             })
 
             sub_cards = list()
@@ -76,7 +93,7 @@ async def build_dashboard(ws, title="GTS Smart Home"):
                         "tap_action": {"action": "toggle"}
                     })
             if btn_cards:
-                sub_cards.append({"type": "grid", "title": aname, "columns": 3, "square": False, "cards": btn_cards})
+                sub_cards.append({"type": "grid", "title": r_icon + " " + aname, "columns": 3, "square": False, "cards": btn_cards})
 
             sub_views.append({
                 "title": aname,
@@ -108,5 +125,3 @@ async def build_dashboard(ws, title="GTS Smart Home"):
     await ws.send(json.dumps({"id": 32, "type": "lovelace/config/save", "url_path": "gts-control", "config": dash}))
     res = json.loads(await ws.recv())
     return {"status": "ok" if res.get("success") else "err", "sections": len(sub_views), "entities": len(switchable)}
-
-
