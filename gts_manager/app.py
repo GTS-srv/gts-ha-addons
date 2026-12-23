@@ -166,7 +166,15 @@ def api_toggle(ip, ch):
     requests.get(f"http://{ip}/api/toggle?ch={ch}", timeout=1.5)
     return jsonify({"ok": True})
 
-@app.route("/api/module/<ip>/alloff")
+@app.route("/api/module/<ip>/restart")
+def api_restart(ip):
+    try:
+        requests.get(f"http://{ip}/api/restart", timeout=1.5)
+    except Exception:
+        pass
+    return jsonify({"ok": True})
+
+
 def api_alloff(ip):
     requests.get(f"http://{ip}/api/alloff", timeout=1.5)
     return jsonify({"ok": True})
