@@ -19,6 +19,9 @@ async def build_dashboard(ws, title="GTS Smart Home"):
             if e.get("entity_id", "").startswith(("light.", "switch.")):
                 switchable.append(e.get("entity_id"))
 
+    if not mqtt_ents:
+        return {"status": "empty", "sections": 0, "entities": 0}
+
     home_cards = list()
     home_cards.append({
         "type": "markdown",
@@ -45,15 +48,12 @@ async def build_dashboard(ws, title="GTS Smart Home"):
         if room_ents:
             slug = make_slug(aname)
             nav_path = "/gts-control/" + slug
-
-            # Kafelek pokoju na ekranie glownym (z licznikiem zapalonych swiatel)
             count_tpl = " + ".join(["(1 if is_state('" + x + "','on') else 0)" for x in room_lights]) if room_lights else "0"
             room_nav_cards.append({
                 "type": "markdown",
                 "content": "### 🏠 [" + aname + "](" + nav_path + ")\nWłączone obwody: **{{ " + count_tpl + " }}** / " + str(len(room_lights))
             })
 
-            # Podwidok (Sub-view) konkretnego pokoju
             sub_cards = list()
             sub_cards.append({
                 "type": "button",
@@ -88,7 +88,6 @@ async def build_dashboard(ws, title="GTS Smart Home"):
     if room_nav_cards:
         home_cards.append({"type": "grid", "title": "Pomieszczenia", "columns": 2, "square": False, "cards": room_nav_cards})
 
-    # Ewentualne obwody bez przypisanego pokoju
     rest_ents = list([e.get("entity_id") for e in mqtt_ents if e.get("entity_id") not in placed and e.get("entity_id", "").startswith(("light.", "switch.", "climate."))])
     if rest_ents:
         btn_cards = list([{"type": "thermostat", "entity": eid} if eid.startswith("climate.") else {"type": "button", "entity": eid, "show_name": True, "show_icon": True, "tap_action": {"action": "toggle"}} for eid in rest_ents])
@@ -109,4 +108,5 @@ async def build_dashboard(ws, title="GTS Smart Home"):
     await ws.send(json.dumps({"id": 32, "type": "lovelace/config/save", "url_path": "gts-control", "config": dash}))
     res = json.loads(await ws.recv())
     return {"status": "ok" if res.get("success") else "err", "sections": len(sub_views), "entities": len(switchable)}
+
 
