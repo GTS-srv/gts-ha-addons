@@ -214,4 +214,24 @@ async function runMultiOta(e) {
   if (!confirm("Wgrać plik " + file.name + " na " + targets.length + " modułów?")) return;
   for (const ip of targets) {
     st.innerText = "Multi-OTA: Wgrywanie do " + ip + "...";
-    const fd = new FormData(); fd.append("file", file);
+       await fetch("api/module/" + ip + "/ota", { method: "POST", body: fd });
+  }
+  st.innerText = "Multi-OTA zakończone!";
+}
+async function cloneSettings() {
+  if (!currentIp) { alert("Kliknij 'Konfiguruj moduł' na płytce źródłowej!"); return; }
+  const targets = getSelectedIps().filter(ip => ip !== currentIp);
+  if (!targets.length) { alert("Zaznacz docelowe moduły."); return; }
+  if (!confirm("Skopiować ustawienia MQTT i Stref na " + targets.length + " modułów?")) return;
+  await fetch("api/clone", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src_ip: currentIp, targets: targets }) });
+  st.innerText = "Skopiowano ustawienia!";
+}
+async function createDashboard() {
+  st.innerText = "Generowanie wielopoziomowego Dashboardu w HA...";
+  const res = await (await fetch("api/create_dashboard", { method: "POST" })).json();
+  st.innerText = "Utworzono pulpit 'Sterowanie GTS' (pokoi: " + res.sections + ")!";
+}
+scanModules();
+</script>
+</body>
+</html>
