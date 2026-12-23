@@ -77,17 +77,44 @@ const iconPresets = [
   {v: "switch|mdi:radiator", t: "🔥 Ogrzewanie / Zawór (Przełącznik)"},
   {v: "switch|mdi:gate", t: "🚪 Brama / Furtka (Przełącznik)"}
 ];
+
+function el(tag, attrs, children) {
+  const node = document.createElement(tag);
+  if (attrs) {
+    Object.keys(attrs).forEach(k => {
+      if (k === 'text') node.textContent = attrs[k];
+      else if (k === 'html') node.innerHTML = attrs[k];
+      else node.setAttribute(k, attrs[k]);
+    });
+  }
+  if (children) {
+    children.forEach(c => { if (c) node.appendChild(c); });
+  }
+  return node;
+}
+
 function addRow(tbody, cells) {
   const tr = document.createElement('tr');
-  cells.forEach(c => { const td = document.createElement('td'); td.innerHTML = c; tr.appendChild(td); });
+  cells.forEach(c => {
+    const td = document.createElement('td');
+    if (typeof c === 'string') td.innerHTML = c;
+    else if (Array.isArray(c)) c.forEach(x => { if (x) td.appendChild(x); });
+    else if (c) td.appendChild(c);
+    tr.appendChild(td);
+  });
   tbody.appendChild(tr);
 }
+
 function switchTab(id, btn) {
   ['tabOut', 'tabIn', 'tabTh'].forEach(t => document.getElementById(t).style.display = (t === id ? 'block' : 'none'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
 }
-function optHtml(v, sel, txt) { return '<option value="' + v + '"' + (v == sel ? ' selected' : '') + '>' + txt + '</option>'; }
+
+function optHtml(v, sel, txt) {
+  return '<option value="' + v + '"' + (v == sel ? ' selected' : '') + '>' + txt + '</option>';
+}
+
 function areaSelectHtml(cur) {
   let cleanCur = (cur && cur.trim()) ? cur.trim() : (haAreas[0] || "Salon");
   let list = [...haAreas];
@@ -95,6 +122,7 @@ function areaSelectHtml(cur) {
   if (found) { cleanCur = found; } else { list.unshift(cleanCur); }
   return list.map(a => optHtml(a, cleanCur, a)).join("") + '<option value="__NEW__">+ Wpisz nowy pokój...</option>';
 }
+
 function checkNewArea(sel) {
   if (sel.value === "__NEW__") {
     const n = prompt("Podaj nazwę nowego pokoju / obszaru w HA:");
@@ -107,10 +135,12 @@ function checkNewArea(sel) {
     } else { sel.selectedIndex = 0; }
   }
 }
+
 function iconSelectHtml(type, icon) {
   const cur = (type || "light") + "|" + (icon || (type === "switch" ? "mdi:power-socket-eu" : "mdi:lightbulb"));
   return iconPresets.map(p => optHtml(p.v, cur, p.t)).join("");
 }
+
 function updateThermoLocks() {
   const usedBy = {};
   for (let t = 0; t < 4; t++) {
@@ -137,25 +167,31 @@ function updateThermoLocks() {
     }
   }
 }
+
 async function scanModules() {
   st.innerText = "Skanowanie sieci lokalnej (UDP 4210)...";
   try {
     const ar = await (await fetch("api/ha_areas")).json();
     if (Array.isArray(ar)) ar.forEach(a => { if (!haAreas.includes(a)) haAreas.push(a); });
   } catch(e) {}
-  const r = await fetch("api/scan");
-  modules = await r.json();
-  renderModules();
-  st.innerText = "Wykryto modułów: " + modules.length;
+  try {
+    const r = await fetch("api/scan");
+    modules = await r.json();
+    renderModules();
+    st.innerText = "Wykryto modułów: " + modules.length;
+  } catch (e) {
+    st.innerText = "Błąd skanowania sieci.";
+  }
 }
+
 function renderModules() {
   modGrid.innerHTML = "";
-  if (!modules.length) { modGrid.innerHTML = "Brak modułów w sieci."; return; }
+  if (!modules.length) { modGrid.innerText = "Brak modułów w sieci."; return; }
   modules.forEach(m => {
     const s = m.state && m.state.sys ? m.state.sys : null;
     const rels = m.state && m.state.relays ? m.state.relays : new Array(8).fill(0);
     const diag = s ? ("CPU: " + s.cpu + "°C | RAM: " + s.heap + "kB | Up: " + Math.floor(s.uptime/3600) + "h") : "Brak telemetrii";
-    const card = document.createElement('div');
-    card.className = 'mod-card' + (currentIp === m.ip ? ' active' : '');
-    let relHtml = rels.map((v, i) => '<div class="rel-btn ' + (v ? 'on' : '') + '" onclick="togRel(\'' + m.ip + '\',' + i + ')">O' + (i+1) + '</div>').join('');
+
+    const chk = el('input', { type: 'checkbox', class: 'mod-chk', value: m.ip });
+
 
