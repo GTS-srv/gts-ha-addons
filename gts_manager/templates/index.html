@@ -10,7 +10,7 @@
   .card { background: #1a1f2e; border: 1px solid #2d354d; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
   h1 { margin: 0 0 10px; color: #38bdf8; font-size: 20px; }
   h2 { margin: 0 0 10px; color: #7dd3fc; font-size: 15px; }
-  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
   button { padding: 7px 12px; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; color: #fff; font-size: 12px; }
   .b-pr { background: #0284c7; } .b-ok { background: #16a34a; } .b-sc { background: #475569; } .b-wrn { background: #d97706; } .b-del { background: #dc2626; }
   .st { padding: 9px; background: #0b0f17; border: 1px solid #1e293b; border-radius: 5px; color: #4ade80; font-family: monospace; margin-bottom: 12px; font-size: 12px; }
@@ -26,6 +26,8 @@
   th, td { padding: 6px; border-bottom: 1px solid #2d354d; text-align: left; font-size: 12px; }
   input, select { width: 100%; padding: 5px; border-radius: 4px; border: 1px solid #3f4763; background: #0f121a; color: #fff; box-sizing: border-box; font-size: 12px; }
   input[type=checkbox] { width: auto; transform: scale(1.2); }
+  .cmd-log { background: #0b0f17; border: 1px solid #1e293b; border-radius: 5px; padding: 8px; font-family: monospace; font-size: 11px; color: #94a3b8; max-height: 160px; overflow-y: auto; }
+  .cmd-log div { padding: 2px 0; border-bottom: 1px solid #151c2c; }
 </style>
 </head>
 <body>
@@ -36,6 +38,7 @@
     <a href="api/backup_all"><button class="b-sc">Pobierz Backup budynku (.zip)</button></a>
     <input type="file" id="logoFile" accept="image/*" style="display:none" onchange="uploadLogo(event)">
     <button class="b-pr" onclick="logoFile.click()">Wgraj Logo na pulpit</button>
+    <input id="dashTitle" value="Sterowanie GTS" placeholder="Nazwa pulpitu w HA" style="width:170px">
     <button class="b-ok" onclick="createDashboard()">Utwórz gotowy Pulpit w HA</button>
     <input type="file" id="otaFile" accept=".bin" style="display:none" onchange="runMultiOta(event)">
     <button class="b-wrn" onclick="otaFile.click()">Multi-OTA: Wgraj .bin</button>
@@ -63,6 +66,13 @@
     <div id="tabIn" style="display:none"><table><thead><tr><th>Wejście</th><th>Nazwa przycisku</th><th>Klik</th><th>Dwuklik</th><th>Przytrzymanie</th></tr></thead><tbody id="inBody"></tbody></table></div>
     <div id="tabTh" style="display:none"><div style="margin-bottom:8px"><button class="b-pr" onclick="scanDs()">Skanuj czujniki DS18B20</button></div><table><thead><tr><th>Strefa</th><th>Aktywny</th><th>Nazwa w HA</th><th>Obszar / Pokój</th><th>ROM</th><th>Tryb</th><th>Zadana</th><th>Hist.</th><th>Przekaźnik</th></tr></thead><tbody id="thBody"></tbody></table></div>
   </div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h2 style="margin:0">Diagnostyka: Log wysyłanych komend</h2>
+      <button class="b-sc" style="padding:3px 8px;font-size:11px" onclick="cmdLog.innerHTML=''">Wyczyść log</button>
+    </div>
+    <div id="cmdLog" class="cmd-log"></div>
+  </div>
 </div>
 <script>
 let modules = [], currentIp = "", currentCfg = null, haAreas = ["Salon", "Kuchnia", "Łazienka", "Sypialnia", "Korytarz", "Garaż", "Ogród"];
@@ -75,6 +85,12 @@ const iconPresets = [
   {v: "switch|mdi:radiator", t: "🔥 Ogrzewanie / Zawór (Przełącznik)"},
   {v: "switch|mdi:gate", t: "🚪 Brama / Furtka (Przełącznik)"}
 ];
+function logCmd(target, cmd, detail) {
+  const ts = new Date().toLocaleTimeString('pl-PL');
+  const row = document.createElement('div');
+  row.innerHTML = '<span style="color:#64748b">[' + ts + ']</span> <b style="color:#38bdf8">' + target + '</b> &rarr; <span style="color:#4ade80">' + cmd + '</span>' + (detail ? ' <span style="color:#cbd5e1">(' + detail + ')</span>' : '');
+  cmdLog.prepend(row);
+}
 function addRow(tbody, cells) {
   const tr = document.createElement('tr');
   cells.forEach(c => { const td = document.createElement('td'); td.innerHTML = c; tr.appendChild(td); });
@@ -111,6 +127,7 @@ function iconSelectHtml(type, icon) {
 }
 async function scanModules() {
   st.innerText = "Skanowanie sieci lokalnej (UDP 4210)...";
+  logCmd("SIEĆ UDP", "DISCOVER_GTS", "port 4210");
   try {
     const ar = await (await fetch("api/ha_areas")).json();
     if (Array.isArray(ar)) ar.forEach(a => { if (!haAreas.includes(a)) haAreas.push(a); });
@@ -119,6 +136,7 @@ async function scanModules() {
   modules = await r.json();
   renderModules();
   st.innerText = "Wykryto modułów: " + modules.length;
+  logCmd("SIEĆ UDP", "WYNIK SKANOWANIA", "znaleziono: " + modules.length);
 }
 function renderModules() {
   modGrid.innerHTML = "";
@@ -126,25 +144,35 @@ function renderModules() {
   modules.forEach(m => {
     const s = m.state && m.state.sys ? m.state.sys : null;
     const rels = m.state && m.state.relays ? m.state.relays : new Array(8).fill(0);
-    const diag = s ? ("CPU: " + s.cpu + "°C | RAM: " + s.heap + "kB | Up: " + Math.floor(s.uptime/3600) + "h") : "Brak telemetrii";
+    const ths = m.state && m.state.thermos ? m.state.thermos.filter(t => t.temp > -100).map((t, idx) => "T" + (idx+1) + ": " + t.temp.toFixed(1) + "°C" + (t.active ? "🔥" : "")).join(" | ") : "";
+    const diag = s ? ("CPU: " + s.cpu.toFixed(1) + "°C | RAM: " + s.heap + "kB | Up: " + Math.floor(s.uptime/3600) + "h | MQTT: " + (s.mqtt ? "OK" : "OFF")) : "Brak telemetrii";
     const card = document.createElement('div');
     card.className = 'mod-card' + (currentIp === m.ip ? ' active' : '');
     let relHtml = rels.map((v, i) => '<div class="rel-btn ' + (v ? 'on' : '') + '" onclick="togRel(\'' + m.ip + '\',' + i + ')">O' + (i+1) + '</div>').join('');
-    card.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:bold;color:#38bdf8;font-size:14px"><input type="checkbox" class="mod-chk" value="' + m.ip + '" checked> ' + m.name + '</label><button class="b-del" style="padding:3px 7px;font-size:11px" onclick="allOff(\'' + m.ip + '\')">ALL OFF</button></div><div style="font-size:11px;color:#94a3b8;margin-top:3px">IP: <b>' + m.ip + '</b> | ' + diag + '</div><div class="rel-bar">' + relHtml + '</div><button class="b-pr" style="width:100%" onclick="loadModule(\'' + m.ip + '\',\'' + m.name + '\')">Konfiguruj moduł</button>';
+    card.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:bold;color:#38bdf8;font-size:14px"><input type="checkbox" class="mod-chk" value="' + m.ip + '" checked> ' + m.name + '</label><div style="display:flex;gap:4px"><button class="b-wrn" style="padding:3px 7px;font-size:11px" onclick="restartMod(\'' + m.ip + '\',\'' + m.name + '\')">RESTART</button><button class="b-del" style="padding:3px 7px;font-size:11px" onclick="allOff(\'' + m.ip + '\')">ALL OFF</button></div></div><div style="font-size:11px;color:#94a3b8;margin-top:3px">IP: <b>' + m.ip + '</b> | ' + diag + '</div>' + (ths ? '<div style="font-size:11px;color:#38bdf8;margin-top:2px">' + ths + '</div>' : '') + '<div class="rel-bar">' + relHtml + '</div><button class="b-pr" style="width:100%" onclick="loadModule(\'' + m.ip + '\',\'' + m.name + '\')">Konfiguruj moduł</button>';
     modGrid.appendChild(card);
   });
 }
 async function togRel(ip, ch) {
+  logCmd(ip, "TOGGLE OUT " + (ch + 1), "/api/toggle?ch=" + ch);
   await fetch("api/module/" + ip + "/toggle/" + ch);
   const stRes = await (await fetch("api/module/" + ip + "/state")).json();
   const mod = modules.find(m => m.ip === ip);
   if (mod) { mod.state = stRes; renderModules(); }
 }
 async function allOff(ip) {
+  logCmd(ip, "ALL OFF", "/api/alloff");
   await fetch("api/module/" + ip + "/alloff");
   const stRes = await (await fetch("api/module/" + ip + "/state")).json();
   const mod = modules.find(m => m.ip === ip);
   if (mod) { mod.state = stRes; renderModules(); }
+}
+async function restartMod(ip, name) {
+  if (!confirm("Czy na pewno zrestartować moduł " + name + " (" + ip + ")?")) return;
+  st.innerText = "Wysyłanie komendy restartu do " + ip + "...";
+  logCmd(ip, "RESTART MODUŁU", "/api/restart");
+  await fetch("api/module/" + ip + "/restart");
+  st.innerText = "Wysłano restart do " + ip + " (ponowne połączenie za ok. 5s).";
 }
 function actOpts(v) {
   let h = optHtml(-1, v, '-- Brak --');
@@ -159,6 +187,7 @@ function relOpts(v) {
 async function loadModule(ip, name) {
   currentIp = ip; renderModules();
   st.innerText = "Pobieranie konfiguracji z " + ip + "...";
+  logCmd(ip, "GET CONFIG", "/api/config");
   try {
     const r = await fetch("api/module/" + ip + "/config");
     currentCfg = await r.json();
@@ -178,11 +207,13 @@ async function loadModule(ip, name) {
     st.innerText = "Wczytano ustawienia modułu " + ip + ".";
   } catch (err) {
     st.innerText = "Błąd połączenia z " + ip + ".";
+    logCmd(ip, "BŁĄD GET CONFIG", err.message);
   }
 }
 async function scanDs() {
   if (!currentIp) return;
   st.innerText = "Skanowanie czujników 1-Wire...";
+  logCmd(currentIp, "DS18B20 SCAN", "/api/ds_scan");
   const list = await (await fetch("api/module/" + currentIp + "/ds_scan")).json();
   alert("Wykryte czujniki:\n" + (list.length ? list.map(d => d.rom + " -> " + d.temp + "°C").join("\n") : "Brak czujników"));
   st.innerText = "Wykryto czujników DS18B20: " + list.length;
@@ -213,8 +244,10 @@ async function saveAndSync() {
     currentCfg.thermos[t].relay = +document.getElementById("tr_" + t).value;
   }
   st.innerText = "Zapisywanie i synchronizacja z Home Assistant...";
+  logCmd(currentIp, "SAVE CONFIG + HA SYNC", "wysyłanie JSON...");
   const res = await (await fetch("api/module/" + currentIp + "/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(currentCfg) })).json();
   st.innerText = "Gotowe! Zaktualizowano encji w HA: " + (res.ha_sync.updated || 0);
+  logCmd(currentIp, "ZAPISANO", "zaktualizowano w HA: " + (res.ha_sync.updated || 0));
 }
 function getSelectedIps() { return Array.from(document.querySelectorAll('.mod-chk:checked')).map(c => c.value); }
 async function runMultiOta(e) {
@@ -223,8 +256,10 @@ async function runMultiOta(e) {
   if (!confirm("Wgrać plik " + file.name + " na " + targets.length + " modułów?")) return;
   for (const ip of targets) {
     st.innerText = "Multi-OTA: Wgrywanie do " + ip + "...";
+    logCmd(ip, "MULTI-OTA START", file.name);
     const fd = new FormData(); fd.append("file", file);
     await fetch("api/module/" + ip + "/ota", { method: "POST", body: fd });
+    logCmd(ip, "MULTI-OTA OK", file.name);
   }
   st.innerText = "Multi-OTA zakończone!";
 }
@@ -232,6 +267,7 @@ async function uploadLogo(e) {
   const file = e.target.files.item(0);
   if (!file) return;
   st.innerText = "Wgrywanie własnego logo na pulpit...";
+  logCmd("HOME ASSISTANT", "UPLOAD LOGO", file.name);
   const fd = new FormData(); fd.append("file", file);
   const res = await (await fetch("api/upload_logo", { method: "POST", body: fd })).json();
   st.innerText = res.ok ? "Logo wgrane! Kliknij 'Utwórz gotowy Pulpit w HA', aby je wyświetlić." : "Błąd wgrywania logo.";
@@ -241,13 +277,17 @@ async function cloneSettings() {
   const targets = getSelectedIps().filter(ip => ip !== currentIp);
   if (!targets.length) { alert("Zaznacz docelowe moduły."); return; }
   if (!confirm("Skopiować ustawienia MQTT i Stref na " + targets.length + " modułów?")) return;
+  logCmd(currentIp, "KLONOWANIE USTAWIEŃ", "cel: " + targets.join(", "));
   await fetch("api/clone", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src_ip: currentIp, targets: targets }) });
   st.innerText = "Skopiowano ustawienia!";
 }
 async function createDashboard() {
-  st.innerText = "Generowanie wielopoziomowego Dashboardu w HA...";
-  const res = await (await fetch("api/create_dashboard", { method: "POST" })).json();
-  st.innerText = "Utworzono pulpit 'Sterowanie GTS' (pokoi: " + res.sections + ")!";
+  const customTitle = (document.getElementById("dashTitle").value || "").trim() || "Sterowanie GTS";
+  st.innerText = "Generowanie wielopoziomowego Dashboardu '" + customTitle + "' w HA...";
+  logCmd("HOME ASSISTANT", "CREATE DASHBOARD", "tytuł: " + customTitle);
+  const res = await (await fetch("api/create_dashboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: customTitle }) })).json();
+  st.innerText = "Utworzono pulpit '" + customTitle + "' (pokoi: " + res.sections + ")!";
+  logCmd("HOME ASSISTANT", "DASHBOARD GOTOWY", "sekcji: " + res.sections + ", encji: " + res.entities);
 }
 scanModules();
 </script>
