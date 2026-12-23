@@ -41,6 +41,25 @@ def discover_gts_modules():
         sock.close()
     return modules
 
+def get_hidden_thermo_uids():
+    hidden_uids = set()
+    for m in discover_gts_modules():
+        try:
+            cfg = requests.get(f"http://{m['ip']}/api/config", timeout=1.5).json()
+            dev_id = cfg.get("deviceId") or m.get("id", "")
+            if not dev_id:
+                continue
+            for idx, th in enumerate(cfg.get("thermos", [])):
+                if th.get("en"):
+                    rel = th.get("relay")
+                    if isinstance(rel, int) and rel >= 0:
+                        hidden_uids.add(f"{dev_id}_out_{rel + 1}")
+                else:
+                    hidden_uids.add(f"{dev_id}_th_{idx + 1}")
+        except Exception:
+            pass
+    return hidden_uids
+
 async def ha_ws_call(commands_fn):
     if not SUPERVISOR_TOKEN:
         return {"status": "no_token"}
@@ -59,6 +78,12 @@ async def sync_ha_entities(ws, cfg):
     entities = json.loads(await ws.recv()).get("result", [])
     msg_id, updated = 10, 0
 
+    thermo_relays = {
+        th.get("relay")
+        for th in cfg.get("thermos", [])
+        if th.get("en") and isinstance(th.get("relay"), int) and th.get("relay") >= 0
+    }
+
     async def get_or_create_area(area_name):
         nonlocal msg_id
         if not area_name:
@@ -75,7 +100,8 @@ async def sync_ha_entities(ws, cfg):
 
     for idx, out in enumerate(cfg.get("outputs", [])):
         uid = f"{device_id}_out_{idx + 1}"
-        aid = await get_or_create_area(out.get("area", "").strip())
+        is_thermo_relay = idx in thermo_relays
+        aid = None if is_thermo_relay else await get_or_create_area(out.get("area", "").strip())
         matches = [e for e in entities if e.get("unique_id") == uid]
         for i_m, ent in enumerate(matches):
             if i_m == 0:
@@ -84,7 +110,8 @@ async def sync_ha_entities(ws, cfg):
                     "entity_id": ent["entity_id"],
                     "name": out.get("name", "").strip(),
                     "area_id": aid,
-                    "icon": out.get("icon") or None
+                    "icon": out.get("icon") or None,
+                    "hidden_by": "user" if is_thermo_relay else None
                 }))
                 await ws.recv()
                 msg_id += 1
@@ -96,14 +123,16 @@ async def sync_ha_entities(ws, cfg):
 
     for idx, th in enumerate(cfg.get("thermos", [])):
         uid = f"{device_id}_th_{idx + 1}"
-        aid = await get_or_create_area(th.get("area", "").strip())
+        is_enabled = bool(th.get("en"))
+        aid = await get_or_create_area(th.get("area", "").strip()) if is_enabled else None
         for ent in entities:
             if ent.get("unique_id") == uid:
                 await ws.send(json.dumps({
                     "id": msg_id, "type": "config/entity_registry/update",
                     "entity_id": ent["entity_id"],
                     "name": th.get("name", "").strip(),
-                    "area_id": aid
+                    "area_id": aid,
+                    "hidden_by": None if is_enabled else "user"
                 }))
                 await ws.recv()
                 msg_id += 1
@@ -205,9 +234,9 @@ def api_clone():
 def api_create_dashboard():
     data = request.get_json(silent=True) or {}
     title = data.get("title", "GTS Smart Home")
-    res = asyncio.run(ha_ws_call(lambda ws: build_dashboard(ws, title)))
+    hidden_uids = get_hidden_thermo_uids()
+    res = asyncio.run(ha_ws_call(lambda ws: build_dashboard(ws, title, hidden_uids)))
     return jsonify(res)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8099)
-
