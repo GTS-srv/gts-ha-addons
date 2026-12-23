@@ -29,6 +29,8 @@ async def build_dashboard(ws, title="GTS Smart Home", hidden_uids=None):
 
     mqtt_ents = list()
     switchable = list()
+    diag_ents = list()
+
     for e in entities:
         if (
             e.get("platform") == "mqtt"
@@ -37,8 +39,11 @@ async def build_dashboard(ws, title="GTS Smart Home", hidden_uids=None):
             and e.get("unique_id") not in hidden_uids
         ):
             mqtt_ents.append(e)
-            if e.get("entity_id", "").startswith(("light.", "switch.")):
-                switchable.append(e.get("entity_id"))
+            eid = e.get("entity_id", "")
+            if eid.startswith(("light.", "switch.")):
+                switchable.append(eid)
+            elif eid.startswith(("sensor.", "button.", "binary_sensor.")):
+                diag_ents.append(eid)
 
     if not mqtt_ents:
         return {"status": "empty", "sections": 0, "entities": 0}
@@ -110,6 +115,32 @@ async def build_dashboard(ws, title="GTS Smart Home", hidden_uids=None):
                 "cards": sub_cards
             })
 
+    if diag_ents:
+        room_nav_cards.append({
+            "type": "markdown",
+            "content": "### 🛠️ [Diagnostyka](/gts-control/diagnostyka)\nParametry modułów i restart: **" + str(len(diag_ents)) + "** encji"
+        })
+        diag_cards = list([
+            {
+                "type": "button",
+                "name": "⬅️ Wróć do ekranu głównego",
+                "icon": "mdi:arrow-left",
+                "show_state": False,
+                "tap_action": {"action": "navigate", "navigation_path": "/gts-control/home"}
+            },
+            {
+                "type": "entities",
+                "title": "🛠️ Diagnostyka i serwis modułów GTS",
+                "entities": diag_ents
+            }
+        ])
+        sub_views.append({
+            "title": "Diagnostyka",
+            "path": "diagnostyka",
+            "subview": True,
+            "cards": diag_cards
+        })
+
     if room_nav_cards:
         home_cards.append({"type": "grid", "title": "Pomieszczenia", "columns": 2, "square": False, "cards": room_nav_cards})
 
@@ -128,8 +159,9 @@ async def build_dashboard(ws, title="GTS Smart Home", hidden_uids=None):
             await ws.send(json.dumps({"id": 30, "type": "lovelace/dashboards/delete", "dashboard_id": d.get("id")}))
             await ws.recv()
 
-    await ws.send(json.dumps({"id": 31, "type": "lovelace/dashboards/create", "url_path": "gts-control", "title": "Sterowanie GTS", "icon": "mdi:home-automation", "show_in_sidebar": True}))
+    await ws.send(json.dumps({"id": 31, "type": "lovelace/dashboards/create", "url_path": "gts-control", "title": title, "icon": "mdi:home-automation", "show_in_sidebar": True}))
     await ws.recv()
     await ws.send(json.dumps({"id": 32, "type": "lovelace/config/save", "url_path": "gts-control", "config": dash}))
     res = json.loads(await ws.recv())
     return {"status": "ok" if res.get("success") else "err", "sections": len(sub_views), "entities": len(switchable)}
+
