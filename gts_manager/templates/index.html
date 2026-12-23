@@ -25,9 +25,7 @@
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 6px; border-bottom: 1px solid #2d354d; text-align: left; font-size: 12px; }
   input, select { width: 100%; padding: 5px; border-radius: 4px; border: 1px solid #3f4763; background: #0f121a; color: #fff; box-sizing: border-box; font-size: 12px; }
-  input:disabled, select:disabled { opacity: 0.45; cursor: not-allowed; }
-  input.chk-big { width: auto; transform: scale(1.2); }
-  .th-badge { display: inline-block; background: #d97706; color: #fff; font-size: 10px; padding: 2px 5px; border-radius: 3px; margin-left: 5px; vertical-align: middle; }
+  input[type=checkbox] { width: auto; transform: scale(1.2); }
 </style>
 </head>
 <body>
@@ -67,9 +65,8 @@
   </div>
 </div>
 <script>
-let modules = new Array(), currentIp = "", currentCfg = null;
-let haAreas = new Array("Salon", "Kuchnia", "Łazienka", "Sypialnia", "Korytarz", "Garaż", "Ogród");
-const iconPresets = new Array(
+let modules = [], currentIp = "", currentCfg = null, haAreas = ["Salon", "Kuchnia", "Łazienka", "Sypialnia", "Korytarz", "Garaż", "Ogród"];
+const iconPresets = [
   {v: "light|mdi:lightbulb", t: "💡 Żarówka (Światło)"},
   {v: "light|mdi:ceiling-light", t: "🛋️ Lampa sufitowa (Światło)"},
   {v: "light|mdi:led-strip-variant", t: "🏮 Taśma LED / Kinkiet (Światło)"},
@@ -77,53 +74,25 @@ const iconPresets = new Array(
   {v: "switch|mdi:fan", t: "🌀 Wentylator (Przełącznik)"},
   {v: "switch|mdi:radiator", t: "🔥 Ogrzewanie / Zawór (Przełącznik)"},
   {v: "switch|mdi:gate", t: "🚪 Brama / Furtka (Przełącznik)"}
-);
-
-function el(tag, attrs, children) {
-  const node = document.createElement(tag);
-  if (attrs) {
-    Object.keys(attrs).forEach(k => {
-      if (k === 'text') node.textContent = attrs.text;
-      else if (k === 'html') node.innerHTML = attrs.html;
-      else node.setAttribute(k, attrs.value !== undefined && k === 'value' ? attrs.value : Reflect.get(attrs, k));
-    });
-  }
-  if (children) {
-    children.forEach(c => { if (c) node.appendChild(c); });
-  }
-  return node;
-}
-
+];
 function addRow(tbody, cells) {
   const tr = document.createElement('tr');
-  cells.forEach(c => {
-    const td = document.createElement('td');
-    if (typeof c === 'string') td.innerHTML = c;
-    else if (Array.isArray(c)) c.forEach(x => { if (x) td.appendChild(x); });
-    else if (c) td.appendChild(c);
-    tr.appendChild(td);
-  });
+  cells.forEach(c => { const td = document.createElement('td'); td.innerHTML = c; tr.appendChild(td); });
   tbody.appendChild(tr);
 }
-
 function switchTab(id, btn) {
-  new Array('tabOut', 'tabIn', 'tabTh').forEach(t => document.getElementById(t).style.display = (t === id ? 'block' : 'none'));
+  ['tabOut', 'tabIn', 'tabTh'].forEach(t => document.getElementById(t).style.display = (t === id ? 'block' : 'none'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
 }
-
-function optHtml(v, sel, txt) {
-  return '<option value="' + v + '"' + (v == sel ? ' selected' : '') + '>' + txt + '</option>';
-}
-
+function optHtml(v, sel, txt) { return '<option value="' + v + '"' + (v == sel ? ' selected' : '') + '>' + txt + '</option>'; }
 function areaSelectHtml(cur) {
-  let cleanCur = (cur && cur.trim()) ? cur.trim() : (haAreas.at(0) || "Salon");
-  let list = haAreas.slice();
+  let cleanCur = (cur && cur.trim()) ? cur.trim() : (haAreas[0] || "Salon");
+  let list = [...haAreas];
   let found = list.find(a => a.toLowerCase() === cleanCur.toLowerCase());
   if (found) { cleanCur = found; } else { list.unshift(cleanCur); }
   return list.map(a => optHtml(a, cleanCur, a)).join("") + '<option value="__NEW__">+ Wpisz nowy pokój...</option>';
 }
-
 function checkNewArea(sel) {
   if (sel.value === "__NEW__") {
     const n = prompt("Podaj nazwę nowego pokoju / obszaru w HA:");
@@ -136,60 +105,151 @@ function checkNewArea(sel) {
     } else { sel.selectedIndex = 0; }
   }
 }
-
 function iconSelectHtml(type, icon) {
   const cur = (type || "light") + "|" + (icon || (type === "switch" ? "mdi:power-socket-eu" : "mdi:lightbulb"));
   return iconPresets.map(p => optHtml(p.v, cur, p.t)).join("");
 }
-
-function updateThermoLocks() {
-  const usedBy = new Map();
-  for (let t = 0; t < 4; t++) {
-    const enEl = document.getElementById("te_" + t);
-    const relEl = document.getElementById("tr_" + t);
-    if (enEl && relEl && enEl.checked) {
-      const r = parseInt(relEl.value, 10);
-      if (r >= 0 && r < 8) usedBy.set(r, t + 1);
-    }
-  }
-  for (let i = 0; i < 8; i++) {
-    const badge = document.getElementById("obadge_" + i);
-    const areaEl = document.getElementById("oa_" + i);
-    const iconEl = document.getElementById("ot_" + i);
-    if (!badge || !areaEl || !iconEl) continue;
-    if (usedBy.has(i)) {
-      const thNum = usedBy.get(i);
-      badge.innerHTML = '<span class="th-badge" title="Ukryte na pulpicie HA (steruje tym Termostat #' + thNum + ')">TH #' + thNum + ' (ukryte)</span>';
-      areaEl.disabled = true;
-      iconEl.disabled = true;
-    } else {
-      badge.innerHTML = '';
-      areaEl.disabled = false;
-      iconEl.disabled = false;
-    }
-  }
-}
-
 async function scanModules() {
   st.innerText = "Skanowanie sieci lokalnej (UDP 4210)...";
   try {
     const ar = await (await fetch("api/ha_areas")).json();
     if (Array.isArray(ar)) ar.forEach(a => { if (!haAreas.includes(a)) haAreas.push(a); });
   } catch(e) {}
-  try {
-    const r = await fetch("api/scan");
-    modules = await r.json();
-    renderModules();
-    st.innerText = "Wykryto modułów: " + modules.length;
-  } catch (e) {
-    st.innerText = "Błąd skanowania sieci.";
-  }
+  const r = await fetch("api/scan");
+  modules = await r.json();
+  renderModules();
+  st.innerText = "Wykryto modułów: " + modules.length;
 }
-
 function renderModules() {
   modGrid.innerHTML = "";
-  if (!modules.length) { modGrid.innerText = "Brak modułów w sieci."; return; }
+  if (!modules.length) { modGrid.innerHTML = "Brak modułów w sieci."; return; }
   modules.forEach(m => {
     const s = m.state && m.state.sys ? m.state.sys : null;
     const rels = m.state && m.state.relays ? m.state.relays : new Array(8).fill(0);
-
+    const diag = s ? ("CPU: " + s.cpu + "°C | RAM: " + s.heap + "kB | Up: " + Math.floor(s.uptime/3600) + "h") : "Brak telemetrii";
+    const card = document.createElement('div');
+    card.className = 'mod-card' + (currentIp === m.ip ? ' active' : '');
+    let relHtml = rels.map((v, i) => '<div class="rel-btn ' + (v ? 'on' : '') + '" onclick="togRel(\'' + m.ip + '\',' + i + ')">O' + (i+1) + '</div>').join('');
+    card.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:bold;color:#38bdf8;font-size:14px"><input type="checkbox" class="mod-chk" value="' + m.ip + '" checked> ' + m.name + '</label><button class="b-del" style="padding:3px 7px;font-size:11px" onclick="allOff(\'' + m.ip + '\')">ALL OFF</button></div><div style="font-size:11px;color:#94a3b8;margin-top:3px">IP: <b>' + m.ip + '</b> | ' + diag + '</div><div class="rel-bar">' + relHtml + '</div><button class="b-pr" style="width:100%" onclick="loadModule(\'' + m.ip + '\',\'' + m.name + '\')">Konfiguruj moduł</button>';
+    modGrid.appendChild(card);
+  });
+}
+async function togRel(ip, ch) {
+  await fetch("api/module/" + ip + "/toggle/" + ch);
+  const stRes = await (await fetch("api/module/" + ip + "/state")).json();
+  const mod = modules.find(m => m.ip === ip);
+  if (mod) { mod.state = stRes; renderModules(); }
+}
+async function allOff(ip) {
+  await fetch("api/module/" + ip + "/alloff");
+  const stRes = await (await fetch("api/module/" + ip + "/state")).json();
+  const mod = modules.find(m => m.ip === ip);
+  if (mod) { mod.state = stRes; renderModules(); }
+}
+function actOpts(v) {
+  let h = optHtml(-1, v, '-- Brak --');
+  for (let j=0; j<8; j++) h += optHtml(j, v, 'OUT ' + (j+1));
+  return h + optHtml(100, v, 'WYŁĄCZ WSZYSTKO') + optHtml(101, v, 'WŁĄCZ WSZYSTKO') + optHtml(102, v, 'GLOBALNIE: WYŁĄCZ WSZYSTKO');
+}
+function relOpts(v) {
+  let h = optHtml(-1, v, '-- Brak --');
+  for (let j=0; j<8; j++) h += optHtml(j, v, 'OUT ' + (j+1));
+  return h;
+}
+async function loadModule(ip, name) {
+  currentIp = ip; renderModules();
+  st.innerText = "Pobieranie konfiguracji z " + ip + "...";
+  try {
+    const r = await fetch("api/module/" + ip + "/config");
+    currentCfg = await r.json();
+    edTitle.innerText = "Edycja: " + name + " (" + ip + ")";
+    extLink.href = "http://" + ip;
+    outBody.innerHTML = ""; inBody.innerHTML = ""; thBody.innerHTML = "";
+    (currentCfg.outputs || []).forEach((o, i) => {
+      addRow(outBody, ['<b>OUT ' + (i+1) + '</b>', '<input id="on_' + i + '" value="' + (o.name || '') + '">', '<select id="oa_' + i + '" onchange="checkNewArea(this)">' + areaSelectHtml(o.area || 'Salon') + '</select>', '<select id="ot_' + i + '">' + iconSelectHtml(o.type, o.icon) + '</select>', '<select id="op_' + i + '">' + optHtml(0, o.pulse?1:0, 'Bistabilny') + optHtml(1, o.pulse?1:0, 'Impulsowy') + '</select>', '<input id="om_' + i + '" type="number" value="' + (o.pulseMs || 500) + '">']);
+    });
+    (currentCfg.inputs || []).forEach((x, i) => {
+      addRow(inBody, ['<b>IN ' + (i+1) + '</b>', '<input id="in_' + i + '" value="' + (x.name || '') + '">', '<select id="is_' + i + '">' + actOpts(x.single ?? -1) + '</select>', '<select id="id_' + i + '">' + actOpts(x.dbl ?? -1) + '</select>', '<select id="il_' + i + '">' + actOpts(x.lng ?? -1) + '</select>']);
+    });
+    (currentCfg.thermos || []).forEach((th, t) => {
+      addRow(thBody, ['<b>TH #' + (t+1) + '</b>', '<input type="checkbox" id="te_' + t + '"' + (th.en?' checked':'') + '>', '<input id="tn_' + t + '" value="' + (th.name || '') + '">', '<select id="ta_' + t + '" onchange="checkNewArea(this)">' + areaSelectHtml(th.area || 'Salon') + '</select>', '<input id="trom_' + t + '" value="' + (th.rom || '') + '" placeholder="Auto">', '<select id="tm_' + t + '">' + optHtml('heat', th.mode, 'Grzanie') + optHtml('cool', th.mode, 'Chłodzenie') + optHtml('off', th.mode, 'Off') + '</select>', '<input id="tt_' + t + '" type="number" step="0.5" value="' + (th.target ?? 21.0) + '">', '<input id="th_' + t + '" type="number" step="0.1" value="' + (th.hyst ?? 0.5) + '">', '<select id="tr_' + t + '">' + relOpts(th.relay ?? -1) + '</select>']);
+    });
+    editorCard.style.display = "block";
+    st.innerText = "Wczytano ustawienia modułu " + ip + ".";
+  } catch (err) {
+    st.innerText = "Błąd połączenia z " + ip + ".";
+  }
+}
+async function scanDs() {
+  if (!currentIp) return;
+  st.innerText = "Skanowanie czujników 1-Wire...";
+  const list = await (await fetch("api/module/" + currentIp + "/ds_scan")).json();
+  alert("Wykryte czujniki:\n" + (list.length ? list.map(d => d.rom + " -> " + d.temp + "°C").join("\n") : "Brak czujników"));
+  st.innerText = "Wykryto czujników DS18B20: " + list.length;
+}
+async function saveAndSync() {
+  if (!currentCfg || !currentIp) return;
+  for (let i = 0; i < 8; i++) {
+    currentCfg.outputs[i].name = document.getElementById("on_" + i).value;
+    currentCfg.outputs[i].area = document.getElementById("oa_" + i).value;
+    const ti = document.getElementById("ot_" + i).value.split("|");
+    currentCfg.outputs[i].type = ti[0];
+    currentCfg.outputs[i].icon = ti[1];
+    currentCfg.outputs[i].pulse = document.getElementById("op_" + i).value === "1";
+    currentCfg.outputs[i].pulseMs = +document.getElementById("om_" + i).value || 500;
+    currentCfg.inputs[i].name = document.getElementById("in_" + i).value;
+    currentCfg.inputs[i].single = +document.getElementById("is_" + i).value;
+    currentCfg.inputs[i].dbl = +document.getElementById("id_" + i).value;
+    currentCfg.inputs[i].lng = +document.getElementById("il_" + i).value;
+  }
+  for (let t = 0; t < 4; t++) {
+    currentCfg.thermos[t].en = document.getElementById("te_" + t).checked;
+    currentCfg.thermos[t].name = document.getElementById("tn_" + t).value;
+    currentCfg.thermos[t].area = document.getElementById("ta_" + t).value;
+    currentCfg.thermos[t].rom = document.getElementById("trom_" + t).value.trim();
+    currentCfg.thermos[t].mode = document.getElementById("tm_" + t).value;
+    currentCfg.thermos[t].target = parseFloat(document.getElementById("tt_" + t).value) || 21.0;
+    currentCfg.thermos[t].hyst = parseFloat(document.getElementById("th_" + t).value) || 0.5;
+    currentCfg.thermos[t].relay = +document.getElementById("tr_" + t).value;
+  }
+  st.innerText = "Zapisywanie i synchronizacja z Home Assistant...";
+  const res = await (await fetch("api/module/" + currentIp + "/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(currentCfg) })).json();
+  st.innerText = "Gotowe! Zaktualizowano encji w HA: " + (res.ha_sync.updated || 0);
+}
+function getSelectedIps() { return Array.from(document.querySelectorAll('.mod-chk:checked')).map(c => c.value); }
+async function runMultiOta(e) {
+  const file = e.target.files.item(0), targets = getSelectedIps();
+  if (!file || !targets.length) return;
+  if (!confirm("Wgrać plik " + file.name + " na " + targets.length + " modułów?")) return;
+  for (const ip of targets) {
+    st.innerText = "Multi-OTA: Wgrywanie do " + ip + "...";
+    const fd = new FormData(); fd.append("file", file);
+    await fetch("api/module/" + ip + "/ota", { method: "POST", body: fd });
+  }
+  st.innerText = "Multi-OTA zakończone!";
+}
+async function uploadLogo(e) {
+  const file = e.target.files.item(0);
+  if (!file) return;
+  st.innerText = "Wgrywanie własnego logo na pulpit...";
+  const fd = new FormData(); fd.append("file", file);
+  const res = await (await fetch("api/upload_logo", { method: "POST", body: fd })).json();
+  st.innerText = res.ok ? "Logo wgrane! Kliknij 'Utwórz gotowy Pulpit w HA', aby je wyświetlić." : "Błąd wgrywania logo.";
+}
+async function cloneSettings() {
+  if (!currentIp) { alert("Kliknij 'Konfiguruj moduł' na płytce źródłowej!"); return; }
+  const targets = getSelectedIps().filter(ip => ip !== currentIp);
+  if (!targets.length) { alert("Zaznacz docelowe moduły."); return; }
+  if (!confirm("Skopiować ustawienia MQTT i Stref na " + targets.length + " modułów?")) return;
+  await fetch("api/clone", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src_ip: currentIp, targets: targets }) });
+  st.innerText = "Skopiowano ustawienia!";
+}
+async function createDashboard() {
+  st.innerText = "Generowanie wielopoziomowego Dashboardu w HA...";
+  const res = await (await fetch("api/create_dashboard", { method: "POST" })).json();
+  st.innerText = "Utworzono pulpit 'Sterowanie GTS' (pokoi: " + res.sections + ")!";
+}
+scanModules();
+</script>
+</body>
+</html>
