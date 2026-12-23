@@ -83,12 +83,14 @@ function switchTab(id, btn) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
 }
-function optHtml(v, sel, txt) { return '<option value="' + v + '"' + (v == sel ? ' selected' : '') + '>' + txt + '</option>'; }
 function areaSelectHtml(cur) {
+  let cleanCur = (cur && cur.trim()) ? cur.trim() : (haAreas[0] || "Salon");
   let list = [...haAreas];
-  if (cur && !list.includes(cur)) list.unshift(cur);
-  return list.map(a => optHtml(a, cur, a)).join("") + '<option value="__NEW__">+ Wpisz nowy pokój...</option>';
+  let found = list.find(a => a.toLowerCase() === cleanCur.toLowerCase());
+  if (found) { cleanCur = found; } else { list.unshift(cleanCur); }
+  return list.map(a => optHtml(a, cleanCur, a)).join("") + '<option value="__NEW__">+ Wpisz nowy pokój...</option>';
 }
+
 function checkNewArea(sel) {
   if (sel.value === "__NEW__") {
     const n = prompt("Podaj nazwę nowego pokoju / obszaru w HA:");
