@@ -1,0 +1,27 @@
+name: Auto Bump Addon Version
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'gts_manager/**'
+      - '!gts_manager/config.yaml'
+
+permissions:
+  contents: write
+
+jobs:
+  bump-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bump patch version in config.yaml
+        run: |
+          CUR=$(grep '^version:' gts_manager/config.yaml | sed -E 's/version:\s*"?([0-9]+\.[0-9]+\.[0-9]+)"?/\1/')
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CUR"
+          NEW="$MAJOR.$MINOR.$((PATCH + 1))"
+          sed -i "s/^version:.*/version: \"$NEW\"/" gts_manager/config.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add gts_manager/config.yaml
+          git commit -m "Auto-bump version to $NEW"
+          git push
