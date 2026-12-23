@@ -7,6 +7,16 @@ app = Flask(__name__)
 SUPERVISOR_TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 HA_WS_URL = "ws://supervisor/core/websocket"
 
+def get_addon_version():
+    try:
+        with open("/config.yaml", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip().startswith("version:"):
+                    return line.split(":", 1)[1].strip().strip('"').strip("'")
+    except Exception:
+        pass
+    return "PRO"
+
 def discover_gts_modules():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -63,7 +73,6 @@ async def sync_ha_entities(ws, cfg):
                 area_map[area_name.lower()] = aid
         return aid
 
-    # Synchronizacja wyjsc (nazwy, pokoje, ikony)
     for idx, out in enumerate(cfg.get("outputs", [])):
         uid = f"{device_id}_out_{idx + 1}"
         aid = await get_or_create_area(out.get("area", "").strip())
@@ -81,12 +90,10 @@ async def sync_ha_entities(ws, cfg):
                 msg_id += 1
                 updated += 1
             else:
-                # Usuwamy zduplikowane stare encje dla tego samego kanalu
                 await ws.send(json.dumps({"id": msg_id, "type": "config/entity_registry/remove", "entity_id": ent["entity_id"]}))
                 await ws.recv()
                 msg_id += 1
 
-    # Synchronizacja termostatow
     for idx, th in enumerate(cfg.get("thermos", [])):
         uid = f"{device_id}_th_{idx + 1}"
         aid = await get_or_create_area(th.get("area", "").strip())
@@ -107,7 +114,7 @@ async def sync_ha_entities(ws, cfg):
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", version=get_addon_version())
 
 @app.route("/api/ha_areas")
 def api_ha_areas():
@@ -154,6 +161,15 @@ def api_ota(ip):
     r = requests.post(f"http://{ip}/api/ota", files={"update": (f.filename, f.stream, "application/octet-stream")}, timeout=30)
     return jsonify({"ok": r.ok, "status": r.text})
 
+@app.route("/api/upload_logo", methods=["POST"])
+def api_upload_logo():
+    if "file" not in request.files:
+        return jsonify({"ok": False, "err": "Brak pliku"})
+    f = request.files["file"]
+    os.makedirs("/config/www", exist_ok=True)
+    f.save("/config/www/gts_logo.png")
+    return jsonify({"ok": True})
+
 @app.route("/api/backup_all")
 def api_backup_all():
     mods = discover_gts_modules()
@@ -194,3 +210,4 @@ def api_create_dashboard():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8099)
+
